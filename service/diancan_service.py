@@ -24,4 +24,5 @@ def smart_chat(query):
     return chat_with_robot(query)
 
 if __name__ == '__main__':
-    delivery_check('成都银泰城','2')
+    # print(delivery_check('成都软件园D5', 2))
+    print(smart_chat('你好'))

@@ -13,8 +13,9 @@ from service.diancan_service import get_menu, delivery_check, smart_chat
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-logging.basicConfig(level='INFO')
-logger = logging.Logger(__name__)
+logging.basicConfig(level='INFO',format='%(asctime)s - %(levelname)s - %(message)s'
+                    ,force=True)
+logger = logging.getLogger(__name__)
 app = FastAPI(title='点餐系统v1.0接口', description='接口1.0描述信息')
 
 
@@ -32,6 +33,7 @@ class DeliveryResponse(BaseModel):
     in_range: bool
     distance: float
     formatted_address: str
+    duration: float  # 配送时间（秒）
     message: str
     travel_mode: int
     input_address: str
@@ -40,7 +42,7 @@ class DeliveryResponse(BaseModel):
 class DeliveryRequest(BaseModel):
     """配送查询请求"""
     address: str
-    travel_mode: Optional[int] = 3  # 1=直线, 2=驾车, 3=骑行
+    travel_mode: Optional[str] = '2'
 
 
 class ChatRequest(BaseModel):
@@ -72,12 +74,14 @@ def health():
 @app.post('/delivery', response_model=DeliveryResponse)
 async def delivery_range(request: DeliveryRequest):
     try:
+        # todo 时间
         result = delivery_check(request.address, request.travel_mode)
         if result["status"] == "success":
             return DeliveryResponse(
                 success=True,
                 in_range=result["in_range"],
                 distance=result["distance"],
+                duration=result['duration'],
                 formatted_address=result["formatted_address"],
                 message=result["message"],
                 travel_mode=request.travel_mode,
@@ -88,6 +92,7 @@ async def delivery_range(request: DeliveryRequest):
                 success=False,
                 in_range=False,
                 distance=0.0,
+                duration=0,
                 formatted_address=request.address,
                 message=result["message"],
                 travel_mode=request.travel_mode,
@@ -125,8 +130,8 @@ async def list_menu():
 @app.post('/chat', response_model=ChatResponse)
 async def chat_with_robot(request: ChatRequest):
     try:
+        logger.info('调用chat接口')
         result = smart_chat(request.query)
-
         if isinstance(result, dict) and 'recommendation' in result and 'menu_ids' in result:
             return ChatResponse(
                 success=True,

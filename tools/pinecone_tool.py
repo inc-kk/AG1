@@ -16,8 +16,9 @@ from dotenv import load_dotenv
 from langchain_text_splitters import CharacterTextSplitter
 from pinecone import Pinecone, ServerlessSpec
 
-logging.basicConfig(level=logging.INFO,force=True)
-logger = logging.Logger(name=__name__)
+logging.basicConfig(level=logging.INFO,format='%(asctime)s - %(levelname)s - %(message)s'
+                    ,force=True)
+logger = logging.getLogger(name=__name__)
 load_dotenv()
 
 
@@ -112,10 +113,10 @@ class PineConeVectorDB:
             if vector:
                 metadata = {
                     'content': line,
-                    'line_num': i+1,
+                    'line_num': i + 1,
                     'type': 'menu_item'
                 }
-                record_id = f'item_{i+1}'
+                record_id = f'item_{i + 1}'
 
                 batch.append((record_id, vector, metadata))
 

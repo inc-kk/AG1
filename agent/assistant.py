@@ -7,9 +7,17 @@
 3. 提供自然、友好的对话体验
 """
 import json
-from typing import Literal
+import logging
+import time
+from json import JSONDecodeError
 
-from mcp import *
+from tools.llm_tool import call_llm
+from agent.mcp import general_inquiry, menu_inquiry, delivery_check_tool
+
+logging.basicConfig(level=logging.INFO
+                    ,format='%(asctime)s - %(levelname)s - %(message)s'
+                    ,force=True)
+logger = logging.getLogger(__name__)
 
 
 class ChatRobot:
@@ -38,6 +46,7 @@ class ChatRobot:
         正确示例：
         用户："你们几点营业？" -> {"tool_name": "general_inquiry", "format_query": "营业时间"}
         用户："推荐川菜系列的菜品" -> {"tool_name": "menu_inquiry", "format_query": "推荐川菜"}
+        用户："推荐1个素菜" -> {"tool_name": "menu_inquiry", "format_query": "推荐1个素菜"}
         用户："能送到武汉大学吗？" -> {"tool_name": "delivery_check_tool", "format_query": "武汉大学"}
 
         重要规则：
@@ -48,18 +57,70 @@ class ChatRobot:
 
         记住：如果你错误的选择工具，系统将会出现崩溃。
         """
+        self.max_retries = 3
+        self.backoff = 2
 
-    def _analyse_intent(self, query: str):
+    def _clean_llm_response(self, response: str):
+        # 处理md格式
+        if response.startswith('```json'):
+            response = response[7:]
+        if response.endswith('```'):
+            response = response[:-3]
+
+        return response
+
+    def _analyse_intent(self, query: str, last_error=None):
         try:
+            full_instruction = self.intent_prompt
+            if last_error:
+                full_instruction += f'\n上次生成报错，错误信息{last_error}\n参考上次错误信息，确保本次生成正确'
+
             tool_res = call_llm(instruction=self.intent_prompt, query=query)
 
+            # 模型生成包含md格式内容需要清洗
+            tool_res = self._clean_llm_response(tool_res)
+
             structured_tool = json.loads(tool_res)
+            # 模型生成内容可能出错，通过json格式符合，但是key,v不确定
+            if not all(key in ['tool_name', 'format_query'] for key in structured_tool):
+                raise ValueError('模型生成json-key不在给定范围')
+            if structured_tool['tool_name'] not in self.tools.keys():
+                raise ValueError('模型生成json-value不在给定范围')
+
             return structured_tool
         except Exception as e:
             raise e
 
-    def _execute_tool(self, tool_name, query):
+    def _analyse_intention_fallback(self, query):
+        # 根据关键词判断问题类别，返回对应工具字典
+        logger.info('使用关键词判断用户意图')
+        delivery_keywords = ["配送", "送达", "送到", "送货", "外卖", "地址", "区域", "范围"]
 
+        menu_keywords = ["菜单", "菜品", "推荐", "点餐", "招牌", "特色", "什么好吃", "有什么菜"]
+
+        if any(de_key in query for de_key in delivery_keywords):
+            return {"tool_name": "delivery_check_tool", "format_query": query}
+        elif any(me_key in query for me_key in menu_keywords):
+            return {"tool_name": "menu_inquiry", "format_query": query}
+        else:
+            return {"tool_name": "general_inquiry", "format_query": query}
+
+    def analyse_intent_with_retry(self, query):
+        logger.info('带有重试机制的意图识别')
+        for i in range(self.max_retries):
+            err_info = None
+            try:
+                llm_dict = self._analyse_intent(query, err_info)
+                return llm_dict
+            except (ValueError, JSONDecodeError) as e:
+                err_info = str(e)
+                logger.info('开始重试json输出')
+                if i < self.max_retries - 1:
+                    time.sleep(self.backoff)
+        logger.warning('已经到达最大重试次数，降级处理')
+        return self._analyse_intention_fallback(query)
+
+    def _execute_tool(self, tool_name, query):
         try:
             if tool_name == 'general_inquiry':
                 general_inquiry_tool = self.tools[tool_name]
@@ -76,14 +137,14 @@ class ChatRobot:
     def chat(self, query: str):
         try:
             # 1.意图分析，选择工具
-            tool_info = self._analyse_intent(query)
+            tool_info = self.analyse_intent_with_retry(query)
             tool_name = tool_info['tool_name']
             format_query = tool_info['format_query']
-            print(f'选择工具:{tool_name}\n格式化后的问题:{format_query}')
+            logger.info(f'选择工具:{tool_name}\n格式化后的问题:{format_query}')
 
             # 2.执行工具
             tool_response = self._execute_tool(tool_name, format_query)
-            print('工具执行结束')
+            logger.info('工具执行结束')
             return tool_response
         except Exception as e:
             return f"执行业务出错{str(e)}"
@@ -94,11 +155,11 @@ def chat_with_robot(query: str):
         robot = ChatRobot()
         # print(robot.intent_prompt)
         assistant_resp = robot.chat(query)
-        print('小助手回复：', assistant_resp)
         return assistant_resp
     except Exception as e:
-        return f'robot执行失败{e}'
+        return f'robot执行失败:{e}'
+
 
 if __name__ == '__main__':
-    # chat_with_robot('我想问下成都香年广场能送到吗')
-    chat_with_robot('介绍一下你们餐厅')
+    print(chat_with_robot('我想问下成都美年广场能送到吗'))
+    # print(chat_with_robot('推荐一个川菜'))

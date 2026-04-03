@@ -14,8 +14,9 @@ from requests import RequestException
 from requests.adapters import HTTPAdapter
 from urllib3 import Retry
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.Logger(__name__)
+logging.basicConfig(level=logging.INFO,format='%(asctime)s - %(levelname)s - %(message)s'
+                    ,force=True)
+logger = logging.getLogger(__name__)
 
 load_dotenv()
 

@@ -11,8 +11,9 @@ import mysql.connector
 from dotenv import load_dotenv
 
 load_dotenv()
-logging.basicConfig(level=logging.INFO)
-logger = logging.Logger(__name__)
+logging.basicConfig(level=logging.INFO,format='%(asctime)s - %(levelname)s - %(message)s'
+                    ,force=True)
+logger = logging.getLogger(__name__)
 
 class MySqlTool:
 
