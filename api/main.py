@@ -70,11 +70,10 @@ def health():
     return {'status': 200, 'health': 'ok'}
 
 
-# todo 不加async会怎样？
+
 @app.post('/delivery', response_model=DeliveryResponse)
 async def delivery_range(request: DeliveryRequest):
     try:
-        # todo 时间
         result = delivery_check(request.address, request.travel_mode)
         if result["status"] == "success":
             return DeliveryResponse(
@@ -84,7 +83,7 @@ async def delivery_range(request: DeliveryRequest):
                 duration=result['duration'],
                 formatted_address=result["formatted_address"],
                 message=result["message"],
-                travel_mode=request.travel_mode,
+                travel_mode=int(request.travel_mode),
                 input_address=request.address
             )
         else:
@@ -95,7 +94,7 @@ async def delivery_range(request: DeliveryRequest):
                 duration=0,
                 formatted_address=request.address,
                 message=result["message"],
-                travel_mode=request.travel_mode,
+                travel_mode=int(request.travel_mode),
                 input_address=request.address
             )
     except Exception as e:
